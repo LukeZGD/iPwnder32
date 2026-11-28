@@ -4,6 +4,21 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#ifdef __APPLE__
+static void* portable_memmem(const void* haystack, size_t haystack_len,
+                             const void* needle, size_t needle_len) {
+    const unsigned char* bytes = haystack;
+    if(needle_len == 0) return (void*)haystack;
+    if(needle_len > haystack_len) return NULL;
+    for(size_t offset = 0; offset <= haystack_len - needle_len; offset++) {
+        if(memcmp(bytes + offset, needle, needle_len) == 0)
+            return (void*)(bytes + offset);
+    }
+    return NULL;
+}
+#define memmem portable_memmem
+#endif
+
 #include <include/libexploit.h>
 #include <include/exploit/checkm8_payload.h>
 #include <include/exploit/limera1n_payload.h>

@@ -25,6 +25,7 @@ typedef struct usb_device_t{
 }* usb_device_t;
 
 void usb_init();
+void usb_set_ecid(uint64_t ecid);
 void usb_exit();
 
 int i3gs_bootrom(usb_device_t device);

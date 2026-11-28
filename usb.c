@@ -17,6 +17,11 @@
     a = (crc32_lookup_t1[(a & 0xFF) ^ ((unsigned char)b)] ^ (a >> 8))
 
 static libusb_context* usb_context;
+static uint64_t selected_ecid;
+
+void usb_set_ecid(uint64_t ecid) {
+    selected_ecid = ecid;
+}
 
 void usb_init() {
     libusb_init(&usb_context);
@@ -106,6 +111,7 @@ usb_device_t usb_get_device_handle() {
     struct libusb_device_descriptor desc;
     int count = libusb_get_device_list(usb_context, &list);
     libusb_device* usb_device = NULL;
+    int found = 0;
     for(int i = 0; i < count; i++) {
         usb_device = list[i];
         ret = libusb_get_device_descriptor(usb_device, &desc);
@@ -113,19 +119,26 @@ usb_device_t usb_get_device_handle() {
             return NULL;
         }
         if(desc.idVendor == APPLE_VID && (desc.idProduct == DFU_MODE || desc.idProduct == RECOVERY_MODE_1 || desc.idProduct == RECOVERY_MODE_2 || desc.idProduct == RECOVERY_MODE_3 || desc.idProduct == RECOVERY_MODE_4 || desc.idProduct == NORMAL_MODE)) {
+            if(libusb_open(usb_device, &device->handle) != 0) continue;
+            memset(device->serial, 0, sizeof(device->serial));
+            libusb_get_string_descriptor_ascii(device->handle, desc.iSerialNumber, device->serial, 255);
+            char *field = strstr((char *)device->serial, "ECID:");
+            if(selected_ecid && (!field || strtoull(field + 5, NULL, 16) != selected_ecid)) {
+                libusb_close(device->handle);
+                device->handle = NULL;
+                continue;
+            }
+            found = 1;
             break;
         }
     }
-    if(usb_device == NULL) {
+    if(!found) {
+        libusb_free_device_list(list, 1);
+        free(device);
         return NULL;
     }
     device->mode = desc.idProduct;
-    ret = libusb_open(usb_device, &device->handle);
-    if(ret != 0){
-        return NULL;
-    }
-    libusb_get_string_descriptor_ascii(device->handle, desc.iSerialNumber, device->serial, 255);
-    libusb_free_device_list(list, 0);
+    libusb_free_device_list(list, 1);
     if(ret != 0){
         libusb_close(device->handle);
         free(device);
